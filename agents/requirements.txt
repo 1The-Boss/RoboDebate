@@ -1,3 +1,0 @@
-# Agent-layer client dependencies; install alongside the project requirements.
-openai>=1.40
-mcp>=1.2
