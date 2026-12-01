@@ -3,3 +3,7 @@ contracts.md
 __pycache__
 .env
 SKILL.md
+evaluation/results/
+logs/
+.pytest_cache/
+.llm_cache/

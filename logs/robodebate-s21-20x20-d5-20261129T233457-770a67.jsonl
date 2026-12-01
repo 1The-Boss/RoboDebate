@@ -1,0 +1,1 @@
+{"run_id": "robodebate-s21-20x20-d5-20261129T233457-770a67", "seq": 0, "ts": "2026-11-29T23:34:57.575Z", "node": "debate", "kind": "message", "payload": {"note": "debate started", "condition": "robodebate", "optimal_length": 38, "length_budget": 44}}
