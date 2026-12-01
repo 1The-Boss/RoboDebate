@@ -1,0 +1,64 @@
+# RoboDebate
+
+Multi-agent debate for grid robot navigation, with Python-verified claims. An Efficiency
+agent (A*) and a Safety agent (Dijkstra on a clearance-penalised map) propose paths, critique
+each other using verifier evidence, and an LLM judge picks the winner against a fixed rubric.
+Agents reach the grid only through MCP tools, so a path cannot be invented.
+
+Start with [contracts.md](contracts.md), the source of truth for formats, tools, messages, and git rules.
+
+## Setup
+
+In PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Set `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` in the local `.env` file or environment.
+The default completion cap is 1,024 tokens; set `LLM_MAX_TOKENS` to adjust it for your provider.
+Never overwrite an existing `.env` when setting up; never commit it or real credentials.
+The tests use deterministic fake LLMs, while the smoke test, baseline, evaluation, and live demo use the configured provider.
+
+## Try it
+
+```powershell
+pytest
+python scripts\smoke_mcp.py
+python scripts\smoke_llm.py
+python scripts\run_baseline.py --seed 21 --tools inprocess --condition robodebate
+python -m evaluation.run_eval --n 5 --tools inprocess
+python -m evaluation.aggregate evaluation\results\eval.csv --readme README.md
+python -m evaluation.run_eval --n 20 --tools inprocess
+python -m evaluation.aggregate evaluation\results\eval.csv --readme README.md
+streamlit run demo\app.py
+```
+
+The evaluation commands make live LLM calls and consume provider quota. The `--n 20` run resumes the earlier `--n 5` results.
+
+## Layout
+
+| Folder | Owner | Contents |
+|---|---|---|
+| `shared/` | both | constants and Pydantic contracts |
+| `backend/` | A | scenarios, planners, verifier, MCP server, stub server, plots |
+| `agents/` | B | LLM wrapper, tool loop, baseline, debate graph, judge, logging, runner |
+| `scripts/` | both | smoke checks and command-line runners |
+| `evaluation/` | A | seeded evaluation harness |
+| `demo/` | B | Streamlit or notebook demo |
+
+## Status
+
+- [x] Day 1: scenario generator, planners, verifier, MCP server, stub server, LLM wrapper, single-agent baseline, graph skeleton
+- [x] Day 2: debate agents, evidence gate, judge with number checker, logging of the full debate
+- [x] Day 3 code: evaluation, aggregation, transcript renderer, demo
+- [ ] Day 3 run: live evaluation and write-up
+
+## Results
+
+<!-- RESULTS:START -->
+_Run the evaluation, then `python -m evaluation.aggregate evaluation/results/eval.csv --readme README.md` fills this in._
+<!-- RESULTS:END -->

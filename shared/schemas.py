@@ -11,7 +11,6 @@ Conventions (details in contracts.md):
 """
 from __future__ import annotations
 
-import re
 from enum import Enum
 from typing import Annotated, Literal, Optional
 
@@ -20,30 +19,27 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 # --------------------------------------------------------------------------- #
 # Constants (single source of truth; backend and agents both import these)
 # --------------------------------------------------------------------------- #
-GRID_FREE = 0
-GRID_OBSTACLE = 1
-CONNECTIVITY = 4
-
-SAFETY_MARGIN = 2.0      # cells; clearance below this counts as "unsafe"
-CLEARANCE_EPS = 0.5      # avoids divide-by-zero in the penalised cost
-DEFAULT_LAMBDA = 4.0     # canonical lambda used by the verifier's weighted_cost
-DEFAULT_ROWS = 20
-DEFAULT_COLS = 20
-DEFAULT_DENSITY = 0.25
-MAX_REVISION_RETRIES = 2
-
-# res_<kind>_<counter>, e.g. res_verify_0012
-RESULT_ID_PATTERN = r"^res_(astar|dijkstra|verify|compare)_\d{4,}$"
-_RESULT_ID_RE = re.compile(RESULT_ID_PATTERN)
+from shared.constants import (
+    CLEARANCE_EPS,
+    CONNECTIVITY,
+    DEFAULT_COLS,
+    DEFAULT_DENSITY,
+    DEFAULT_LAMBDA,
+    DEFAULT_ROWS,
+    ENDPOINT_CLEAR_RADIUS,
+    GATE_MIN_SEPARATION,
+    GATE_WIDE_WIDTH,
+    GRID_FREE,
+    GRID_OBSTACLE,
+    MAX_REVISION_RETRIES,
+    RESULT_ID_PATTERN,
+    SAFETY_MARGIN,
+    is_result_id,
+)
 
 
 # A string that must look like a tool result id; validated automatically wherever used.
 ResultId = Annotated[str, StringConstraints(pattern=RESULT_ID_PATTERN)]
-
-
-def is_result_id(value: object) -> bool:
-    """True if `value` looks like a tool result id."""
-    return isinstance(value, str) and _RESULT_ID_RE.match(value) is not None
 
 
 # --------------------------------------------------------------------------- #
@@ -63,7 +59,7 @@ class Contract(BaseModel):
 # Scenario
 # --------------------------------------------------------------------------- #
 class Scenario(Contract):
-    scenario_id: str                       # e.g. "s17-20x20-d25"
+    scenario_id: str                       # e.g. "s17-20x20-d5"
     seed: int
     rows: int = Field(ge=3)
     cols: int = Field(ge=3)
