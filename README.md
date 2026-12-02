@@ -34,10 +34,11 @@ python -m evaluation.run_eval --n 5 --tools inprocess
 python -m evaluation.aggregate evaluation\results\eval.csv --readme README.md
 python -m evaluation.run_eval --n 20 --tools inprocess
 python -m evaluation.aggregate evaluation\results\eval.csv --readme README.md
-streamlit run demo\app.py
+python -m streamlit run demo\app.py
 ```
 
 The evaluation commands make live LLM calls and consume provider quota. The `--n 20` run resumes the earlier `--n 5` results.
+The Animated replay tab visualizes saved debates; export a standalone replay with `python -m demo.replay logs\RUN.jsonl --out replay.html`, replacing `RUN.jsonl` with a saved debate log filename.
 
 ## Layout
 

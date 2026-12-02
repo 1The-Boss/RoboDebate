@@ -50,7 +50,7 @@ def plan_astar(scenario_id: str, heuristic_weight: float = 1.0, store: ResultSto
     if err:
         return err
     try:
-        res = astar(rec.grid, rec.scenario["start"], rec.scenario["goal"], float(heuristic_weight))
+        res = astar(rec.grid, rec.scenario["start"], rec.scenario["goal"], float(heuristic_weight), rec.clearance)
     except ValueError as exc:
         return _error("INVALID_ARGUMENT", str(exc))
     return store.put("astar", {
@@ -81,6 +81,7 @@ def plan_dijkstra(
         res = dijkstra_penalised(
             rec.grid, rec.scenario["start"], rec.scenario["goal"], float(lam),
             None if length_budget is None else int(length_budget), rec.clearance,
+            enforce_budget=True,
         )
     except ValueError as exc:
         return _error("INVALID_ARGUMENT", str(exc))

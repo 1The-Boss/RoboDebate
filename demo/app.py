@@ -1,4 +1,4 @@
-"""RoboDebate demo (owned by B).   streamlit run demo/app.py
+"""RoboDebate demo (owned by B).   python -m streamlit run demo/app.py
 
 Tab 1 runs one scenario live (uses LLM quota; results are cached on disk, so repeats are free).
 Tab 2 replays saved runs from logs/ with no LLM at all, which is the safe choice for a live demo.
@@ -32,7 +32,7 @@ def draw(scenario, paths):
     plt.close(fig)
 
 
-live, replay = st.tabs(["Run a scenario", "Replay saved runs"])
+live, replay, animated = st.tabs(["Run a scenario", "Replay saved runs", "Animated replay"])
 
 with live:
     c1, c2, c3 = st.columns(3)
@@ -73,3 +73,18 @@ with replay:
     else:
         pick = st.selectbox("Saved run", logs, format_func=lambda p: p.stem)
         st.markdown(render_transcript(read_log(pick)))
+
+with animated:
+    import streamlit.components.v1 as components
+
+    from demo.replay import build_replay, render_html
+
+    logs = sorted(Path(config.log_dir).glob("*debate*.jsonl"), reverse=True)
+    if not logs:
+        st.info("No saved debate runs yet. Run a scenario first.")
+    else:
+        pick = st.selectbox("Saved debate", logs, format_func=lambda p: p.stem, key="anim_pick")
+        try:
+            components.html(render_html(build_replay(pick)), height=1500, scrolling=True)
+        except (StopIteration, KeyError, ValueError) as exc:
+            st.warning(f"Cannot animate this log (incomplete run?): {exc!r}")

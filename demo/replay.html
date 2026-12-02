@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>RoboDebate replay</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--ink:#1d1d1b;--mut:#6b6a64;--line:#dedcd3;--wall:#2b2a27;--e:#2f6fdd;--s:#1f9d62;--warn:#c4560a;--ok:#1f9d62;color-scheme:light;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171716;--card:#222220;--ink:#ecebe5;--mut:#9a988f;--line:#3a3935;--wall:#0c0c0b;--e:#6aa2ff;--s:#4cc88c;--warn:#ff9a4d;color-scheme:dark}}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0}.sub{color:var(--mut);font-size:13px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+button,select{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+#phase{margin-left:auto;font-weight:600}
+.grids{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.card.win{outline:3px solid var(--ok)}
+.card h2{font-size:14px;margin:0 0 6px;display:flex;justify-content:space-between;gap:8px}
+canvas{width:100%;height:auto;display:block;aspect-ratio:1;border-radius:6px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:var(--mut);min-height:20px}
+.chips b{color:var(--ink)}
+#feed,#judge{margin-top:12px}
+.msg{border-left:3px solid var(--line);padding:4px 10px;margin:6px 0;font-size:13px;animation:in .3s}
+.msg.efficiency{border-color:var(--e)}.msg.safety{border-color:var(--s)}
+.tag{font-size:11px;font-weight:700;padding:1px 6px;border-radius:99px;border:1px solid currentColor;margin-right:6px}
+.verified,.concede{color:var(--ok)}.dispute,.unverified{color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:5px 6px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}td.hid{color:transparent}
+.warn{border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px}
+.win-banner{font-weight:700;margin-top:8px}
+@keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1}}
+@media(max-width:560px){.grids{grid-template-columns:1fr}}
+</style></head><body><main>
+<h1>RoboDebate: search, debate, verdict</h1>
+<div class="sub" id="sub"></div>
+<div class="bar"><button id="play">Pause</button><button id="restart">Restart</button>
+<label class="sub">Speed <select id="speed"><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select></label>
+<span id="phase"></span></div>
+<div class="grids">
+<div class="card" id="cardE"><h2><span style="color:var(--e)">Efficiency agent</span><span class="sub" id="toolE"></span></h2><canvas id="cE" width="400" height="400"></canvas><div class="chips" id="chipE"></div></div>
+<div class="card" id="cardS"><h2><span style="color:var(--s)">Safety agent</span><span class="sub" id="toolS"></span></h2><canvas id="cS" width="400" height="400"></canvas><div class="chips" id="chipS"></div></div>
+</div>
+<div class="card" id="feed" hidden></div>
+<div class="card" id="judge" hidden></div>
+</main>
+<script>
+const D=/*DATA*/null, SC=D.scenario, R=SC.rows, C=SC.cols, S=400/C, AG=["efficiency","safety"];
+const col={efficiency:"--e",safety:"--s"}, cv={efficiency:cE,safety:cS}, css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $=id=>document.getElementById(id);
+$("sub").textContent=`${SC.scenario_id} · optimal length ${D.optimal} · length budget ${D.budget}`;
+// clearance (cells to nearest obstacle), used only to flag low-clearance cells on a path
+const clear=[];for(let r=0;r<R;r++)for(let c=0;c<C;c++){let m=1e9;for(let a=0;a<R;a++)for(let b=0;b<C;b++)if(SC.grid[a][b])m=Math.min(m,Math.hypot(a-r,b-c));clear[r*C+c]=m}
+const MARGIN=2, xy=i=>[(i%C)*S,Math.floor(i/C)*S];
+let speed=1,paused=false,token=0,gate=null;
+const sleep=ms=>new Promise((res,rej)=>{const mine=token;let left=ms,t0=performance.now();(function tick(n){if(token!==mine)return rej("cancel");const dt=n-t0;t0=n;if(!paused)left-=dt*speed;left<=0?res():requestAnimationFrame(tick)})(t0)});
+function base(a){const g=cv[a].getContext("2d");g.clearRect(0,0,400,400);g.fillStyle=css("--card");g.fillRect(0,0,400,400);
+ for(let r=0;r<R;r++)for(let c=0;c<C;c++)if(SC.grid[r][c]){g.fillStyle=css("--wall");g.fillRect(c*S,r*S,S,S)}
+ g.strokeStyle=css("--line");g.lineWidth=.5;for(let i=0;i<=C;i++){g.beginPath();g.moveTo(i*S,0);g.lineTo(i*S,400);g.moveTo(0,i*S);g.lineTo(400,i*S);g.stroke()}
+ return g}
+function mark(g,cell,label,color){const[x,y]=xy(cell);g.fillStyle=color;g.beginPath();g.arc(x+S/2,y+S/2,S*.42,0,7);g.fill();g.fillStyle="#fff";g.font=`bold ${S*.6}px sans-serif`;g.textAlign="center";g.textBaseline="middle";g.fillText(label,x+S/2,y+S/2+1)}
+function ends(g){mark(g,SC.start[0]*C+SC.start[1],"S","#555");mark(g,SC.goal[0]*C+SC.goal[1],"G","#555")}
+function paintCell(g,i,color,alpha){const[x,y]=xy(i);g.globalAlpha=alpha;g.fillStyle=color;g.fillRect(x+.5,y+.5,S-1,S-1);g.globalAlpha=1}
+function drawPath(a,p,upto,thick){const g=cv[a].getContext("2d");g.strokeStyle=css(col[a]);g.lineWidth=thick?S*.5:S*.32;g.lineCap=g.lineJoin="round";g.beginPath();
+ p.slice(0,upto).forEach((i,k)=>{const[x,y]=xy(i);k?g.lineTo(x+S/2,y+S/2):g.moveTo(x+S/2,y+S/2)});g.stroke();
+ p.slice(1,upto-1).forEach(i=>{if(clear[i]<MARGIN){const[x,y]=xy(i);g.strokeStyle=css("--warn");g.lineWidth=2;g.beginPath();g.arc(x+S/2,y+S/2,S*.38,0,7);g.stroke()}})}
+const chip=(a,html)=>$("chip"+a[0].toUpperCase()).innerHTML=html;
+const label=a=>({plan_astar:"A*",plan_dijkstra:"Dijkstra"})[a.tool]+" "+Object.entries(a.params).filter(([k,v])=>v).map(([k,v])=>`${k}=${v}`).join(" ");
+async function searchRound(rd,n){
+ const ag=AG.filter(a=>rd[a]);ag.forEach(a=>{base(a);ends(cv[a].getContext("2d"));$("tool"+a[0].toUpperCase()).textContent=label(rd[a]);chip(a,"searching…")});
+ $("phase").textContent=n?"Revised searches":"Round 0: both agents search";
+ const N=Math.max(...ag.map(a=>rd[a].trace.length)),steps=90;
+ for(let k=1;k<=steps;k++){ag.forEach(a=>{const t=rd[a].trace,g=cv[a].getContext("2d"),lo=Math.floor(t.length*(k-1)/steps),hi=Math.floor(t.length*k/steps);
+  for(let j=lo;j<hi;j++)paintCell(g,t[j],css(col[a]),.28);ends(g);chip(a,`expanded <b>${hi}</b> / ${t.length} cells`)});await sleep(40)}
+ for(let k=2;k<=Math.max(...ag.map(a=>rd[a].path.length));k++){ag.forEach(a=>{const p=rd[a].path;if(k<=p.length){const g=base(a);rd[a].trace.forEach(i=>paintCell(g,i,css(col[a]),.28));drawPath(a,p,k);ends(g)}});await sleep(35)}
+ ag.forEach(a=>{const x=rd[a];chip(a,`length <b>${x.length}</b> · expanded <b>${x.expanded}</b> · unsafe cells <b style="color:var(--warn)">${x.unsafe}</b> · min clearance <b>${x.min_clearance}</b>`)});
+ await sleep(900)}
+function msg(a,tag,cls,text){const d=document.createElement("div");d.className="msg "+a;const t=document.createElement("span");t.className="tag "+cls;t.textContent=tag;d.append(t,document.createTextNode(text));$("feed").append(d);d.scrollIntoView({block:"nearest",behavior:"smooth"})}
+async function debate(){
+ $("feed").hidden=false;$("feed").innerHTML="<b>Debate</b> <span class='sub'>claims need a verified tool result to count</span>";
+ $("phase").textContent="Critique";
+ for(const c of D.critiques){for(const k of c.claims){msg(c.author,k.status,k.status,`${c.author} → ${c.target}: ${k.text}`);await sleep(1500)}}
+ $("phase").textContent="Rebuttal";
+ for(const r of D.rebuttals){for(const k of r.responses){msg(r.author,k.stance,k.stance,k.text);await sleep(1500)}}
+ $("phase").textContent="Revision";await sleep(800)}
+function finals(){const f={};D.rounds.forEach(rd=>AG.forEach(a=>{if(rd[a])f[a]=rd[a]}));return f}
+async function judge(){
+ const J=D.judge,F=finals(),el=$("judge");el.hidden=false;$("phase").textContent="Judge";
+ AG.forEach(a=>{const g=base(a);F[a].trace.forEach(i=>paintCell(g,i,css(col[a]),.12));drawPath(a,F[a].path,F[a].path.length);ends(g)});
+ const crit=Object.keys(J.weights);
+ el.innerHTML=`<b>Judge scorecard</b> <span class="sub">${J.disqualified.length?"disqualified: "+J.disqualified.join(", "):"code gate: both paths valid, none disqualified"}</span><table><tr><th>Criterion (weight)</th><th>Efficiency</th><th>Safety</th></tr>${crit.map(c=>`<tr><td>${c.replace(/_/g," ")} (${J.weights[c]})</td><td class="hid" id="e_${c}">${J.scores.efficiency[c]}</td><td class="hid" id="s_${c}">${J.scores.safety[c]}</td></tr>`).join("")}<tr><td><b>Weighted total</b></td><td class="hid" id="tE"><b>${J.totals.efficiency}</b></td><td class="hid" id="tS"><b>${J.totals.safety}</b></td></tr></table><div id="rule" class="sub" style="margin-top:8px"></div><div id="out"></div>`;
+ const show=id=>{$(id).classList.remove("hid")};
+ for(const c of crit){await sleep(1100);show("e_"+c);show("s_"+c)}
+ await sleep(1100);show("tE");show("tS");await sleep(1200);
+ $("rule").textContent="Decision rule: "+J.rule_text;await sleep(2200);
+ const w=J.winner;if(w==="efficiency"||w==="safety"){$("card"+w[0].toUpperCase()+"").classList.add("win");
+  const g=base(w);F[w].trace.forEach(i=>paintCell(g,i,css(col[w]),.12));drawPath(w,F[w].path,F[w].path.length,true);ends(g)}
+ $("out").innerHTML=`<div class="win-banner">Judge picks: ${w}</div><div class="sub"></div>`;$("out").lastChild.textContent=J.rationale;
+ if(!J.consistent){const d=document.createElement("div");d.className="warn";d.textContent=`Mismatch: by the judge's own scores and the decision rule, the winner would be ${J.rule}, not ${w}.`;$("out").append(d)}
+ $("phase").textContent="Done"}
+async function run(){token++;try{await play()}catch(e){if(e!=="cancel")throw e}}
+async function play(){$("feed").hidden=$("judge").hidden=true;
+ for(const a of AG){$("card"+a[0].toUpperCase()).classList.remove("win");base(a);ends(cv[a].getContext("2d"))}
+ await searchRound(D.rounds[0],0);
+ if(D.critiques.length||D.rebuttals.length)await debate();
+ if(D.rounds.length>1)await searchRound(D.rounds[D.rounds.length-1],1);
+ await judge()}
+$("play").onclick=()=>{paused=!paused;$("play").textContent=paused?"Play":"Pause"};
+$("speed").onchange=e=>speed=+e.target.value;
+$("restart").onclick=()=>{token++;paused=false;$("play").textContent="Pause";setTimeout(run,60)};
+run();
+</script></body></html>

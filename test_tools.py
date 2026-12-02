@@ -76,3 +76,11 @@ def test_store_reset():
     st, sc, sid = _fresh()
     st.reset()
     assert tools.plan_astar(sid, store=st)["error"]["code"] == "SCENARIO_NOT_FOUND"
+
+
+def test_register_scenario_reuses_cached_record():
+    st = ResultStore()
+    sc = tools.get_scenario(21, store=st)
+    rec1 = st.get_scenario_record(sc["scenario_id"])
+    rec2 = st.register_scenario(sc)
+    assert rec1 is rec2

@@ -32,8 +32,11 @@ class DebateState(TypedDict, total=False):
     verify_gating: bool                 # False for condition (b): failed verification does not trigger a revise
     round: int
     retries: int                        # revisions triggered by a failed verification
+    optimal_length: Optional[int]
+    length_budget: Optional[int]
     verification_ok: Optional[bool]
     verdict: Optional[dict]
+    judge_meta: Optional[dict]
     simulate_verify_failures: int       # stub-only test hook: how many verifications should fail
     trace: Annotated[list, operator.add]
     errors: Annotated[list, operator.add]

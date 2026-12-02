@@ -2,6 +2,7 @@
 
     python -m agents.transcript logs/<run_id>.jsonl            # prints markdown
     python -m agents.transcript logs/<run_id>.jsonl --out t.md
+    python -m agents.transcript logs --out transcripts.md      # combines all logs
 
 Generic on purpose: it understands the tool-loop messages, tool calls and results, gate decisions,
 verdicts and errors, and falls back to compact JSON for any payload it does not recognise, so it
@@ -92,10 +93,21 @@ def render_transcript(events: Iterable[dict]) -> str:
 
 def main(argv: Optional[list[str]] = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("log")
+    ap.add_argument("log", help="JSON-lines log file or directory of .jsonl logs")
     ap.add_argument("--out", default=None)
     args = ap.parse_args(argv)
-    text = render_transcript(read_log(args.log))
+
+    log_path = Path(args.log)
+    if log_path.is_dir():
+        log_paths = sorted(log_path.glob("*.jsonl"))
+        if not log_paths:
+            ap.error(f"no .jsonl logs found in {log_path}")
+    elif log_path.is_file():
+        log_paths = [log_path]
+    else:
+        ap.error(f"log file or directory does not exist: {log_path}")
+
+    text = "\n\n---\n\n".join(render_transcript(read_log(path)) for path in log_paths)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
         print(f"wrote {args.out}")

@@ -178,7 +178,10 @@ def make_nodes(deps: Deps) -> dict:
             if p is None:
                 details[agent] = {"ok": False, "reason": "no proposal", "verify_ref": None}
                 continue
-            v = deps.tools.call("verify_path", {"scenario_id": deps.scenario_id, "path": p["path"]})  # graph call: not an agent tool call
+            existing_ref = p.get("verify_result_ref")
+            v = deps.tools.call("get_result", {"result_id": existing_ref}) if existing_ref else None
+            if not v or "error" in v:
+                v = deps.tools.call("verify_path", {"scenario_id": deps.scenario_id, "path": p["path"]})  # graph call: not an agent tool call
             if "error" in v:
                 details[agent] = {"ok": False, "reason": f"verifier error {v['error']['code']}", "verify_ref": None}
                 continue
@@ -187,7 +190,8 @@ def make_nodes(deps: Deps) -> dict:
                 reason = f"path invalid (first violation at {v['first_violation_cell']})"
             elif agent == "safety" and budget(state) and v["length"] > budget(state):
                 ok, reason = False, f"length {v['length']} exceeds the length budget {budget(state)}"
-            copies.append({**p, "verify_result_ref": v["result_id"]})
+            if v["result_id"] != existing_ref:
+                copies.append({**p, "verify_result_ref": v["result_id"]})
             details[agent] = {"ok": ok, "reason": reason, "verify_ref": v["result_id"], "length": v["length"], "min_clearance": v["min_clearance"]}
         ok_all = all(d["ok"] for d in details.values())
         deps.logger.event("verify", "gate", {"verification_ok": ok_all, "agents": details})

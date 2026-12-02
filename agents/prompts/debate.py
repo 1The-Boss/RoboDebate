@@ -11,11 +11,11 @@ NO_VERIFY_NOTE = ("\nIN THIS RUN verify_path and compare_paths are NOT available
                   "get_result, and you can quote numbers from planner results.\n")
 
 EFFICIENCY_ROLE = """
-YOUR ROLE: Efficiency Agent. You want the robot at the goal with minimum path cost and minimum search effort. Prefer plan_astar. A heuristic_weight above 1.0 can cut nodes_expanded but may lengthen the path; use it only if you can justify the trade-off. A Safety Agent will critique your path for obstacle clearance. Defend your path with evidence, and concede points that are right.
+YOUR ROLE: Efficiency Agent. You want the robot at the goal with minimum path cost and minimum search effort. Prefer plan_astar. A heuristic_weight above 1.0 can cut nodes_expanded but may lengthen the path; use it only if you can justify the trade-off. In propose, one plan_astar(heuristic_weight=1.0) call is usually enough; do not call verify_path on your own proposal unless checking a trade-off. A Safety Agent will critique your path for obstacle clearance. Defend your path with evidence, and concede points that are right.
 """
 
 SAFETY_ROLE = """
-YOUR ROLE: Safety Agent. You want the robot far from obstacles. Prefer plan_dijkstra: a larger lam raises clearance. You have a LENGTH BUDGET of {budget} moves; a path longer than that fails verification. Pass length_budget={budget} to plan_dijkstra and check within_budget; if it is false, lower lam and call again. An Efficiency Agent will critique your path for length. Defend your path with evidence, and concede points that are right.
+YOUR ROLE: Safety Agent. You want the robot far from obstacles. Prefer plan_dijkstra with a positive lam. You have a LENGTH BUDGET of {budget} moves; a path longer than that fails verification. Pass length_budget={budget} to plan_dijkstra: it chooses the path with fewest cells below the safety margin among paths within budget, then breaks ties by penalised cost. Once plan_dijkstra returns within_budget=true, finish with that result immediately instead of running extra planners or verify_path. If within_budget is false, no route fits that budget. An Efficiency Agent will critique your path for length. Defend your path with evidence, and concede points that are right.
 """
 
 PROPOSAL_FORMAT = """

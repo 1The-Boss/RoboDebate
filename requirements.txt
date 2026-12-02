@@ -2,8 +2,9 @@ numpy>=1.26
 scipy>=1.11
 pydantic>=2.5
 fastmcp>=2.0        # or: mcp>=1.2 (official SDK; build_server() falls back to it)
-langgraph>=0.2
-langgraph-checkpoint-sqlite
+langgraph>=0.2,<1.0
+langchain-core>=0.3.80,<0.3.81
+langgraph-checkpoint-sqlite>=2.0.11,<3.0
 matplotlib>=3.8
 pytest>=8
 streamlit

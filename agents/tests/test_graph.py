@@ -35,6 +35,7 @@ def test_initial_state_flags():
     assert graph.initial_state("s1")["verify_gating"] is True
     assert graph.initial_state("s1", condition="robodebate")["condition"] == "robodebate"
     assert graph.initial_state("s1", round=3)["round"] == 3
+    assert {"optimal_length", "length_budget", "judge_meta"} <= set(graph.DebateState.__annotations__)
 
 
 def test_accumulating_keys_merge_instead_of_overwrite():

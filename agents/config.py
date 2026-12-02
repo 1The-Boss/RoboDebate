@@ -40,7 +40,7 @@ def load_dotenv(path: Optional[os.PathLike] = None, override: bool = False) -> d
 class Config:
     base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
     api_key: str = ""
-    model: str = "gemini-2.5-flash"
+    model: str = "gemini-3.5-flash-lite"
     json_mode: str = "json_object"
     temperature: float = 0.0
     max_tokens: int = 1024

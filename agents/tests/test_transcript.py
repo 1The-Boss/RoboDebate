@@ -4,7 +4,7 @@ from agents.baseline import run_single_agent
 from agents.logging_utils import RunLogger, read_log
 from agents.tests.helpers import ScriptedLLM, call, finish, good_final
 from agents.tool_client import InProcessToolClient
-from agents.transcript import render_transcript
+from agents.transcript import main, render_transcript
 
 
 def test_baseline_log_renders_readably():
@@ -35,6 +35,34 @@ def test_unknown_payloads_fall_back_to_json_and_errors_are_flagged():
 
 def test_empty_log():
     assert "empty" in render_transcript([])
+
+
+def test_directory_input_combines_logs_in_filename_order():
+    with tempfile.TemporaryDirectory() as d:
+        log_dir = tempfile.TemporaryDirectory(dir=d)
+        try:
+            for run_id in ("b", "a"):
+                RunLogger(run_id, log_dir.name).event("node", "message", {"text": run_id})
+            output = f"{d}/transcripts.md"
+
+            main([log_dir.name, "--out", output])
+
+            with open(output, encoding="utf-8") as fh:
+                text = fh.read()
+        finally:
+            log_dir.cleanup()
+
+    assert text.index("# Transcript: a") < text.index("# Transcript: b")
+    assert "\n\n---\n\n" in text
+
+
+def test_directory_input_without_logs_is_an_error():
+    import pytest
+
+    with tempfile.TemporaryDirectory() as d:
+        with pytest.raises(SystemExit) as exc:
+            main([d])
+    assert exc.value.code == 2
 
 
 def test_rejected_tool_call_is_marked():

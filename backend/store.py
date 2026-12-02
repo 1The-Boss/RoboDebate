@@ -31,6 +31,10 @@ class ResultStore:
 
     # scenarios ---------------------------------------------------------
     def register_scenario(self, scenario: dict) -> ScenarioRecord:
+        with self._lock:
+            existing = self._scenarios.get(scenario["scenario_id"])
+            if existing is not None and existing.scenario == scenario:
+                return existing
         grid = np.asarray(scenario["grid"], dtype=int)
         optimal = shortest_length(grid, tuple(scenario["start"]), tuple(scenario["goal"]))
         if optimal is None:

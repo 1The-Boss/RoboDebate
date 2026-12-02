@@ -144,3 +144,64 @@ def test_dijkstra_rejects_negative_lam():
     except ValueError:
         return
     raise AssertionError("expected ValueError")
+
+
+def _unsafe_cells(path, clear):
+    from shared.constants import SAFETY_MARGIN
+    return sum(1 for c in path[1:-1] if clear[tuple(c)] < SAFETY_MARGIN)
+
+
+def test_astar_clearance_tiebreak_keeps_optimal_length_and_is_never_less_safe():
+    for seed in range(21, 31):
+        g = grid_array(generate_scenario(seed))
+        cl = clearance_map(g)
+        plain = astar(g, (0, 0), (19, 19))
+        safe = astar(g, (0, 0), (19, 19), 1.0, cl)
+        assert safe["length"] == plain["length"] and safe["cost"] == safe["length"]
+        assert _is_valid_path(g, safe["path"], (0, 0), (19, 19))
+        assert _penalised_cost(safe["path"], cl, 1.0) <= _penalised_cost(plain["path"], cl, 1.0) + 1e-9
+
+
+def test_dijkstra_enforce_budget_respects_budget_and_beats_plain_lam():
+    for seed in range(21, 31):
+        g = grid_array(generate_scenario(seed))
+        cl = clearance_map(g)
+        budget = int(shortest_length(g, (0, 0), (19, 19)) * 1.15)
+        plain = dijkstra_penalised(g, (0, 0), (19, 19), 4.0, budget, cl)
+        exact = dijkstra_penalised(g, (0, 0), (19, 19), 4.0, budget, cl, enforce_budget=True)
+        assert exact["within_budget"] is True and exact["length"] <= budget
+        assert _is_valid_path(g, exact["path"], (0, 0), (19, 19))
+        assert abs(exact["cost"] - _penalised_cost(exact["path"], cl, 4.0)) < 1e-6
+        assert _unsafe_cells(exact["path"], cl) <= _unsafe_cells(plain["path"], cl)
+
+
+def _layered_budget_oracle(grid, start, goal, lam, clear, budget):
+    from shared.constants import SAFETY_MARGIN
+    layers = [{start: (0, 0.0)}]
+    for _ in range(budget):
+        nxt = {}
+        for cell, (unsafe, pen) in layers[-1].items():
+            for dr, dc in MOVES:
+                nr, nc = cell[0] + dr, cell[1] + dc
+                if 0 <= nr < grid.shape[0] and 0 <= nc < grid.shape[1] and grid[nr, nc] == 0:
+                    nb = (nr, nc)
+                    u = unsafe + (1 if nb != goal and clear[nb] < SAFETY_MARGIN else 0)
+                    p = pen + 1.0 + lam / (float(clear[nb]) + CLEARANCE_EPS)
+                    if nb not in nxt or (u, p) < nxt[nb]:
+                        nxt[nb] = (u, p)
+        layers.append(nxt)
+    return min((layer[goal] for layer in layers if goal in layer), default=None)
+
+
+def test_budgeted_dijkstra_matches_layered_oracle_and_stays_compact():
+    for seed in range(21, 31):
+        g = grid_array(generate_scenario(seed))
+        cl = clearance_map(g)
+        budget = int(shortest_length(g, (0, 0), (19, 19)) * 1.15)
+        trace = []
+        exact = dijkstra_penalised(g, (0, 0), (19, 19), 4.0, budget, cl, enforce_budget=True, trace=trace)
+        oracle = _layered_budget_oracle(g, (0, 0), (19, 19), 4.0, cl, budget)
+        assert oracle is not None
+        assert (_unsafe_cells(exact["path"], cl), round(exact["cost"], 6)) == (oracle[0], round(oracle[1], 6))
+        assert len(trace) == exact["nodes_expanded"] and trace[0] == (0, 0) and trace[-1] == (19, 19)
+        assert exact["nodes_expanded"] < 1000

@@ -27,9 +27,9 @@ def get_scenario(seed: int, rows: int = DEFAULT_ROWS, cols: int = DEFAULT_COLS, 
 def plan_astar(scenario_id: str, heuristic_weight: float = 1.0) -> dict:
     """Plan a path with A* (Manhattan heuristic), minimising number of moves.
 
-    heuristic_weight >= 1.0. 1.0 gives the shortest path; larger values search faster
-    but may return a longer path. Returns path, length, cost (== length), nodes_expanded
-    and a result_id you can cite as evidence.
+    heuristic_weight >= 1.0. 1.0 gives a shortest path and breaks equal-length ties toward
+    higher clearance; larger values search faster but may return a longer path. Returns path,
+    length, cost (== length), nodes_expanded and a result_id you can cite as evidence.
     """
     return tools.plan_astar(scenario_id, heuristic_weight)
 
@@ -37,10 +37,10 @@ def plan_astar(scenario_id: str, heuristic_weight: float = 1.0) -> dict:
 def plan_dijkstra(scenario_id: str, lam: float, length_budget: Optional[int] = None) -> dict:
     """Plan a safer path with Dijkstra on a clearance-penalised cost map.
 
-    Entering a cell costs 1 + lam / (clearance + 0.5), so larger lam keeps the path farther
-    from obstacles (usually longer). lam = 0 is plain shortest path. length_budget (max moves)
-    is NOT enforced by the search: the result's `within_budget` tells you whether the path
-    fits, so lower lam and call again if it does not.
+    Entering a cell costs 1 + lam / (clearance + 0.5). With lam > 0 and a length_budget,
+    it returns the path with the fewest cells below the safety margin among paths that fit,
+    breaking ties by penalised cost. If none fit, it falls back to ordinary Dijkstra and
+    reports within_budget=false. With no budget or lam=0, it runs ordinary Dijkstra.
     """
     return tools.plan_dijkstra(scenario_id, lam, length_budget)
 

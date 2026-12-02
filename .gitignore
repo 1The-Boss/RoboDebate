@@ -4,6 +4,6 @@ __pycache__
 .env
 SKILL.md
 evaluation/results/
-logs
+logs    
 .pytest_cache/
 .llm_cache/
