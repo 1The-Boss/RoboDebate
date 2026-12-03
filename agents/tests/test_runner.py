@@ -26,6 +26,22 @@ def test_single_agent_run_returns_a_valid_run_result():
         assert tools.call("get_result", {"result_id": res.final_verify_ref})["valid"] is True
 
 
+def test_run_without_logging_does_not_create_log_directory(tmp_path):
+    log_dir = tmp_path / "not-created" / "logs"
+    llm = ScriptedLLM([
+        call("plan_astar"),
+        call("plan_dijkstra", {"lam": 16, "length_budget": 45}),
+        finish(good_final("res_dijkstra_0002")),
+    ])
+    res = run_debate(
+        SID, "single_agent", config=Config(logging_enabled=False), llm=llm,
+        tools=InProcessToolClient(), log_dir=str(log_dir), run_id="no-log",
+    )
+
+    assert res.error is None and res.final_path and res.log_path == ""
+    assert not log_dir.exists()
+
+
 def test_proposal_dict_from_baseline_matches_the_shared_schema():
     from agents.baseline import run_single_agent
 

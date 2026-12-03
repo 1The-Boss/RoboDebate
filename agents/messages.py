@@ -94,10 +94,10 @@ def parse_proposal_draft(data: Any) -> ProposalDraft:
     if not isinstance(data, dict):
         raise ValueError("final answer must be a JSON object")
     ref = data.get("planner_result_ref")
-    if not is_result_id(ref) or not (ref.startswith("res_astar_") or ref.startswith("res_dijkstra_")):
+    if not is_result_id(ref) or not ref.startswith(("res_astar_", "res_dijkstra_", "res_fw_", "res_prm_", "res_rrt_")):
         raise ValueError(
-            "'planner_result_ref' must be the result_id of a plan_astar or plan_dijkstra result "
-            f"(like 'res_astar_0001' or 'res_dijkstra_0002'), got {ref!r}"
+            "'planner_result_ref' must be the result_id of a planner result (plan_astar, plan_dijkstra, plan_floyd_warshall, plan_prm or plan_rrt) "
+            f"(like 'res_astar_0001' or 'res_rrt_0002'), got {ref!r}"
         )
     params = data.get("params", {})
     if not isinstance(params, dict) or any(

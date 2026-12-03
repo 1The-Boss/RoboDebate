@@ -27,9 +27,9 @@ def get_scenario(seed: int, rows: int = DEFAULT_ROWS, cols: int = DEFAULT_COLS, 
 def plan_astar(scenario_id: str, heuristic_weight: float = 1.0) -> dict:
     """Plan a path with A* (Manhattan heuristic), minimising number of moves.
 
-    heuristic_weight >= 1.0. 1.0 gives a shortest path and breaks equal-length ties toward
-    higher clearance; larger values search faster but may return a longer path. Returns path,
-    length, cost (== length), nodes_expanded and a result_id you can cite as evidence.
+    heuristic_weight >= 1.0. 1.0 gives the shortest path; larger values search faster
+    but may return a longer path. Returns path, length, cost (== length), nodes_expanded
+    and a result_id you can cite as evidence.
     """
     return tools.plan_astar(scenario_id, heuristic_weight)
 
@@ -37,12 +37,47 @@ def plan_astar(scenario_id: str, heuristic_weight: float = 1.0) -> dict:
 def plan_dijkstra(scenario_id: str, lam: float, length_budget: Optional[int] = None) -> dict:
     """Plan a safer path with Dijkstra on a clearance-penalised cost map.
 
-    Entering a cell costs 1 + lam / (clearance + 0.5). With lam > 0 and a length_budget,
-    it returns the path with the fewest cells below the safety margin among paths that fit,
-    breaking ties by penalised cost. If none fit, it falls back to ordinary Dijkstra and
-    reports within_budget=false. With no budget or lam=0, it runs ordinary Dijkstra.
+    Entering a cell costs 1 + lam / (clearance + 0.5), so larger lam keeps the path farther
+    from obstacles (usually longer). lam = 0 is plain shortest path. length_budget (max moves)
+    is NOT enforced by the search: the result's `within_budget` tells you whether the path
+    fits, so lower lam and call again if it does not.
     """
     return tools.plan_dijkstra(scenario_id, lam, length_budget)
+
+
+def plan_floyd_warshall(scenario_id: str, lam: float = 0.0, length_budget: Optional[int] = None) -> dict:
+    """Plan with Floyd-Warshall (all-pairs shortest paths) on the same clearance-penalised cost as plan_dijkstra.
+
+    Same optimal cost as Dijkstra for the same lam, but computed for every pair of cells (O(N^3), slower).
+    lam = 0 is the plain shortest path. length_budget only sets `within_budget` (it is not enforced).
+    """
+    return tools.plan_floyd_warshall(scenario_id, lam, length_budget)
+
+
+def plan_prm(scenario_id: str, n_samples: int = 120, seed: Optional[int] = None, length_budget: Optional[int] = None) -> dict:
+    """Plan with a Probabilistic Roadmap: sample free cells, connect near ones, search the roadmap.
+
+    Sampling-based and NOT optimal (paths are usually longer and closer to obstacles). n_samples 20-1000.
+    The seed defaults to the scenario's seed, so the same call always returns the same path.
+    """
+    return tools.plan_prm(scenario_id, n_samples, seed, length_budget)
+
+
+def plan_rrt(scenario_id: str, max_iter: int = 3000, seed: Optional[int] = None, length_budget: Optional[int] = None) -> dict:
+    """Plan with a Rapidly-exploring Random Tree, then loop-erase and shortcut the result.
+
+    Sampling-based and NOT optimal. max_iter 100-20000. The seed defaults to the scenario's seed.
+    """
+    return tools.plan_rrt(scenario_id, max_iter, seed, length_budget)
+
+
+def recommend_planner(scenario_id: str, length_budget: Optional[int] = None) -> dict:
+    """Ask a model trained on generated maps which planner and parameters it expects to score best.
+
+    Returns recommended_tool / recommended_params and predicted_utility per candidate (0-10). It is advice,
+    not evidence and has no path: call the recommended tool, then verify the path.
+    """
+    return tools.recommend_planner(scenario_id, length_budget)
 
 
 def verify_path(scenario_id: str, path: list[list[int]]) -> dict:
@@ -65,7 +100,8 @@ def get_result(result_id: str) -> dict:
     return tools.get_result(result_id)
 
 
-TOOL_FUNCTIONS = [get_scenario, plan_astar, plan_dijkstra, verify_path, compare_paths, get_result]
+TOOL_FUNCTIONS = [get_scenario, plan_astar, plan_dijkstra, plan_floyd_warshall, plan_prm, plan_rrt, recommend_planner,
+                  verify_path, compare_paths, get_result]
 
 
 def build_server():

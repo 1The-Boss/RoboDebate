@@ -85,11 +85,11 @@ def test_budgeted_safety_path_avoids_retry_when_it_fits():
     assert first["ok"] is True and out.state["verification_ok"] is True and out.error is None
 
 
-def test_infeasible_budget_retries_are_capped_and_judge_still_decides():
+def test_retries_are_capped_and_the_judge_still_decides():
     llm = DebateFakeLLM(safety_lam=16.0, safety_lam_revise=16.0)
     out, _, rows = _run(llm, budget_ratio=0.95)
     assert out.state["retries"] == 2 and out.state["verification_ok"] is False
-    assert out.winner in ("efficiency", "safety") and out.error is None
+    assert out.winner in ("efficiency", "safety") and out.error is None   # over-budget but valid: the judge weighs it
 
 
 def test_agent_failure_has_no_fallback_but_gets_retried():
@@ -99,7 +99,6 @@ def test_agent_failure_has_no_fallback_but_gets_retried():
     first = out.state["verifications"][0]["agents"]["safety"]
     assert first == {"ok": False, "reason": "no proposal", "verify_ref": None}
     assert out.state["retries"] == 1 and out.winner is not None  # the retry produced the missing proposal
-    # Efficiency did not revise, so its verified result is reused without duplicating its proposal
     eff_props = [p for p in out.state["proposals"] if p["agent"] == "efficiency"]
     assert len(eff_props) == 2
     assert out.state["verifications"][0]["agents"]["efficiency"]["verify_ref"] == out.state["verifications"][1]["agents"]["efficiency"]["verify_ref"]

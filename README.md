@@ -20,6 +20,7 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 
 Set `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` in the local `.env` file or environment.
 The default completion cap is 1,024 tokens; set `LLM_MAX_TOKENS` to adjust it for your provider.
+Run logging is enabled by default and creates `LOG_DIR` as needed. Set `LOG_ENABLED=false` and restart the app to run without writing log files; live results still display, while animated replays remain available only for logs that already exist.
 Never overwrite an existing `.env` when setting up; never commit it or real credentials.
 The tests use deterministic fake LLMs, while the smoke test, baseline, evaluation, and live demo use the configured provider.
 
@@ -63,3 +64,18 @@ The Animated replay tab visualizes saved debates; export a standalone replay wit
 <!-- RESULTS:START -->
 _Run the evaluation, then `python -m evaluation.aggregate evaluation/results/eval.csv --readme README.md` fills this in._
 <!-- RESULTS:END -->
+
+## Planners and the trained selector
+
+Five planner families are available as tools: `plan_astar`, `plan_dijkstra`, `plan_floyd_warshall`, `plan_prm`
+and `plan_rrt` (`backend/planners.py`, `backend/planners_extra.py`). Floyd-Warshall returns the same optimal cost
+as Dijkstra (it is all-pairs, so slower); PRM and RRT are sampling-based, reproducible (seeded) and not optimal.
+
+`recommend_planner` asks a model trained on generated maps which planner it expects to score best on this map
+(`backend/learned.py`). It is advice, not evidence: no path, and the chosen planner's path must still be verified.
+
+    python -m scripts.train_planner_model --n-train 800 --n-test 300     # re-run the same command to resume
+
+Training uses disjoint train/test seed ranges and writes `models/planner_selector.npz` and `models/REPORT.md`
+(held-out results). The model only covers the default map type (20x20, 5% obstacles); on other maps the tool
+says so and falls back to the exact budget-constrained Dijkstra. Set `LENGTH_BUDGET_RATIO` in `.env` to change the budget.

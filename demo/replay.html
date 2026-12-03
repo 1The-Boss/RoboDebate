@@ -63,7 +63,7 @@ function drawPath(a,p,upto,thick){const g=cv[a].getContext("2d");g.strokeStyle=c
  p.slice(0,upto).forEach((i,k)=>{const[x,y]=xy(i);k?g.lineTo(x+S/2,y+S/2):g.moveTo(x+S/2,y+S/2)});g.stroke();
  p.slice(1,upto-1).forEach(i=>{if(clear[i]<MARGIN){const[x,y]=xy(i);g.strokeStyle=css("--warn");g.lineWidth=2;g.beginPath();g.arc(x+S/2,y+S/2,S*.38,0,7);g.stroke()}})}
 const chip=(a,html)=>$("chip"+a[0].toUpperCase()).innerHTML=html;
-const label=a=>({plan_astar:"A*",plan_dijkstra:"Dijkstra"})[a.tool]+" "+Object.entries(a.params).filter(([k,v])=>v).map(([k,v])=>`${k}=${v}`).join(" ");
+const label=a=>({plan_astar:"A*",plan_dijkstra:"Dijkstra",plan_floyd_warshall:"Floyd-Warshall",plan_prm:"PRM",plan_rrt:"RRT"})[a.tool]+" "+Object.entries(a.params).filter(([k,v])=>v).map(([k,v])=>`${k}=${v}`).join(" ");
 async function searchRound(rd,n){
  const ag=AG.filter(a=>rd[a]);ag.forEach(a=>{base(a);ends(cv[a].getContext("2d"));$("tool"+a[0].toUpperCase()).textContent=label(rd[a]);chip(a,"searching…")});
  $("phase").textContent=n?"Revised searches":"Round 0: both agents search";

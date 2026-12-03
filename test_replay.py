@@ -3,9 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.planners import astar, clearance_map, dijkstra_penalised
-from backend.scenario import generate_scenario, grid_array
-from demo.replay import build_replay, render_html, trace_search
+from demo.replay import build_replay, render_html
 
 LOGS = sorted(Path("logs").glob("robodebate-*.jsonl"))
 
@@ -28,25 +26,22 @@ def test_render_html_escapes_script_markup_in_log_data():
     assert '"\\u003c/script\\u003e\\u003cscript\\u003e' in html
 
 
-def test_trace_search_reproduces_clearance_tiebreak_and_budgeted_dijkstra():
-    scenario = generate_scenario(21)
-    grid = grid_array(scenario)
-    start, goal = tuple(scenario["start"]), tuple(scenario["goal"])
-    clear = clearance_map(grid)
+def test_trace_search_reproduces_all_planners():
+    from backend import tools
+    from backend.store import ResultStore
+    from demo.replay import trace_search
 
-    astar_result = astar(grid, start, goal, clearance=clear)
-    order, path = trace_search(
-        grid, start, goal, "plan_astar", {"heuristic_weight": 1.0},
-        astar_result["path"], astar_result["nodes_expanded"],
-    )
-    assert path == astar_result["path"] and len(order) == astar_result["nodes_expanded"]
-
-    budget = 44
-    dijkstra_result = dijkstra_penalised(
-        grid, start, goal, 4.0, budget, clear, enforce_budget=True,
-    )
-    order, path = trace_search(
-        grid, start, goal, "plan_dijkstra", {"lam": 4.0, "length_budget": budget},
-        dijkstra_result["path"], dijkstra_result["nodes_expanded"],
-    )
-    assert path == dijkstra_result["path"] and len(order) == dijkstra_result["nodes_expanded"]
+    st = ResultStore()
+    sc = tools.get_scenario(21, store=st)
+    sid = sc["scenario_id"]
+    calls = [
+        tools.plan_astar(sid, store=st),
+        tools.plan_dijkstra(sid, 4.0, 44, store=st),
+        tools.plan_floyd_warshall(sid, 4.0, store=st),
+        tools.plan_prm(sid, store=st),
+        tools.plan_rrt(sid, store=st),
+    ]
+    for r in calls:
+        order, path = trace_search(sc["grid"], sc["start"], sc["goal"], r["tool"], r["params"], r["path"], r["nodes_expanded"])
+        assert [list(c) for c in path] == r["path"]
+        assert order

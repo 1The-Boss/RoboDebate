@@ -88,10 +88,10 @@ class Scenario(Contract):
 # MCP tool results
 # --------------------------------------------------------------------------- #
 class PlannerResult(Contract):
-    """Return shape of plan_astar and plan_dijkstra."""
+    """Return shape of plan_astar, plan_dijkstra, plan_floyd_warshall, plan_prm and plan_rrt."""
 
     result_id: ResultId
-    tool: Literal["plan_astar", "plan_dijkstra"]
+    tool: Literal["plan_astar", "plan_dijkstra", "plan_floyd_warshall", "plan_prm", "plan_rrt"]
     scenario_id: str
     params: dict[str, Optional[float]]     # e.g. {"heuristic_weight": 1.0} or {"lam": 4.0, "length_budget": 30}
     found: bool

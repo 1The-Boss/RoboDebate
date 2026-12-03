@@ -1,9 +1,26 @@
-contracts.md
-.venv
-__pycache__
+# Local environment and secrets
 .env
-SKILL.md
-evaluation/results/
-logs    
+.venv/
+__pycache__/
 .pytest_cache/
 .llm_cache/
+
+# Runtime data
+logs/
+evaluation/results/
+
+# Generated model training outputs; keep planner_selector.npz trackable
+models/dataset.npz
+models/report.json
+models/REPORT.md
+/MODEL_REPORT.md
+
+# Local tooling and dependencies
+/.freebuff/
+/node_modules/
+/package.json
+/package-lock.json
+SKILL.md
+
+# Downloaded project archives
+*.zip

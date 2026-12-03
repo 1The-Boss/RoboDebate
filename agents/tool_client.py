@@ -19,7 +19,8 @@ from typing import Any, Optional
 
 from agents.config import PROJECT_ROOT
 
-TOOL_NAMES = ("get_scenario", "plan_astar", "plan_dijkstra", "verify_path", "compare_paths", "get_result")
+TOOL_NAMES = ("get_scenario", "plan_astar", "plan_dijkstra", "plan_floyd_warshall", "plan_prm", "plan_rrt",
+              "recommend_planner", "verify_path", "compare_paths", "get_result")
 
 
 def _error(code: str, message: str) -> dict:
@@ -82,7 +83,7 @@ class StubToolClient(_FunctionToolClient):
         self._stub = stub_server
 
     def _functions(self) -> dict:
-        return {n: getattr(self._stub, n) for n in TOOL_NAMES}
+        return {n: getattr(self._stub, n) for n in TOOL_NAMES if hasattr(self._stub, n)}  # the stub only has the original tools
 
 
 # --------------------------------------------------------------------------- #

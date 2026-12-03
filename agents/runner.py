@@ -46,7 +46,7 @@ def run_debate(
     try:
         llm = llm or build_llm(config)
         run_id = run_id or new_run_id(cond.value, scenario_id)
-        logger = RunLogger(run_id, log_dir or config.log_dir)
+        logger = RunLogger(run_id, log_dir or config.log_dir, enabled=config.logging_enabled)
         if cond is RunCondition.single_agent:
             outcome = run_single_agent(scenario_id, llm, tools, logger, max_steps=max_steps)
         else:

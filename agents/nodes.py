@@ -27,7 +27,7 @@ from agents.tool_loop import AgentLoopError, run_tool_agent
 
 LOOP_ERRORS = (AgentLoopError, LLMOutputError, TransientLLMError)
 VERIFY_TOOLS = ("verify_path", "compare_paths")
-BASE_TOOLS = ("plan_astar", "plan_dijkstra", "get_result")
+BASE_TOOLS = ("plan_astar", "plan_dijkstra", "plan_floyd_warshall", "plan_prm", "plan_rrt", "recommend_planner", "get_result")
 
 
 @dataclass

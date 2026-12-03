@@ -16,7 +16,7 @@ from agents.prompts import baseline as prompts
 from agents.scenario_utils import ensure_scenario
 from agents.tool_loop import AgentLoopError, run_tool_agent
 
-ALLOWED_TOOLS = ("plan_astar", "plan_dijkstra", "verify_path", "compare_paths", "get_result")
+ALLOWED_TOOLS = ("plan_astar", "plan_dijkstra", "plan_floyd_warshall", "plan_prm", "plan_rrt", "recommend_planner", "verify_path", "compare_paths", "get_result")
 
 
 @dataclass
@@ -43,7 +43,7 @@ def planner_path(tools, ref: str, scenario_id: str) -> tuple[Optional[dict], Opt
     res = tools.call("get_result", {"result_id": ref})
     if "error" in res:
         return None, f"cited planner_result_ref {ref!r} does not exist"
-    if res.get("tool") not in ("plan_astar", "plan_dijkstra"):
+    if res.get("tool") not in ("plan_astar", "plan_dijkstra", "plan_floyd_warshall", "plan_prm", "plan_rrt"):
         return None, f"{ref!r} is not a planner result"
     if res.get("scenario_id") != scenario_id:
         return None, f"{ref!r} belongs to a different scenario"

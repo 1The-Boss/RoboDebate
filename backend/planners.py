@@ -69,7 +69,7 @@ def astar(
 
     If `clearance` is given and heuristic_weight == 1.0, ties between equally short paths are
     broken in favour of the one with the least clearance penalty (lexicographic cost
-    (moves, penalty)). Length and optimality are unchanged; only which shortest path is returned.
+    (moves, penalty)). Length and optimality are unchanged; only WHICH shortest path is returned.
     """
     grid = np.asarray(grid, dtype=int)
     start, goal = tuple(start), tuple(goal)
@@ -183,12 +183,12 @@ def dijkstra_penalised(
     """Dijkstra on the clearance-penalised cost map.
 
     Entering cell c costs 1 + lam / (clearance(c) + CLEARANCE_EPS). lam = 0 is plain
-    shortest path. `length_budget` is not enforced unless `enforce_budget` is true; otherwise the
-    result reports `within_budget` so the caller can lower lam and retry.
+    shortest path. `length_budget` is NOT enforced unless `enforce_budget` is true; otherwise
+    the result reports `within_budget` so the caller can lower lam and retry.
 
     With `enforce_budget=True`, a `length_budget` and lam > 0, the search returns the path of at
-    most `length_budget` moves with the fewest cells below SAFETY_MARGIN, breaking ties by
-    penalised cost. If no path fits, it falls back to the plain search.
+    most `length_budget` moves with the fewest cells below SAFETY_MARGIN, ties broken by the
+    penalised cost. If no path fits the budget it falls back to the plain search.
 
     Returns {found, path, length, cost, nodes_expanded, within_budget}.
     """
@@ -255,9 +255,9 @@ def dijkstra_penalised(
 
 
 def _safest_within_budget(
-    grid, start, goal, lam: float, budget: int, clear, trace: Optional[list[Cell]] = None
+    grid, start: Cell, goal: Cell, lam: float, budget: int, clear, trace: Optional[list[Cell]] = None
 ) -> Optional[dict]:
-    """Find the safest path within the move budget, then break ties by penalised cost."""
+    """Minimise (cells below margin, penalised cost) over paths of <= budget moves via A*."""
     rows, cols = grid.shape
     g_list = grid.tolist()
     c_list = clear.tolist()

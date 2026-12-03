@@ -9,10 +9,12 @@ from __future__ import annotations
 from typing import Optional
 
 from backend.planners import astar, dijkstra_penalised
+from backend.planners_extra import floyd_warshall, prm, rrt
 from backend.scenario import generate_scenario
 from backend.store import STORE, ResultStore
 from backend.verifier import normalize_path, verify_path as _verify
-from shared.constants import DEFAULT_COLS, DEFAULT_DENSITY, DEFAULT_ROWS
+import math
+from shared.constants import DEFAULT_COLS, DEFAULT_DENSITY, DEFAULT_ROWS, LENGTH_BUDGET_RATIO
 
 
 def _error(code: str, message: str) -> dict:
@@ -77,12 +79,19 @@ def plan_dijkstra(
         return err
     if length_budget is not None and int(length_budget) < 0:
         return _error("INVALID_ARGUMENT", "length_budget must be >= 0")
+    # enforce_budget only when the caller passed a budget, so lam still shapes the path otherwise
+    # (otherwise every Dijkstra call would return the same budget-optimal path and the agents would converge).
+    # Search budget: the caller's, or (if omitted) the standard budget, so the planner always
+    # looks for the safest path that would still pass verification. Reported params/within_budget
+    # keep reflecting only what the caller passed.
+    search_budget = int(length_budget) if length_budget is not None else math.ceil(rec.optimal_length * LENGTH_BUDGET_RATIO)
     try:
         res = dijkstra_penalised(
             rec.grid, rec.scenario["start"], rec.scenario["goal"], float(lam),
-            None if length_budget is None else int(length_budget), rec.clearance,
-            enforce_budget=True,
+            search_budget, rec.clearance, enforce_budget=length_budget is not None,
         )
+        if length_budget is None:
+            res["within_budget"] = None
     except ValueError as exc:
         return _error("INVALID_ARGUMENT", str(exc))
     return store.put("dijkstra", {
@@ -95,6 +104,107 @@ def plan_dijkstra(
         "cost": round(float(res["cost"]), 4),
         "nodes_expanded": int(res["nodes_expanded"]),
         "within_budget": res["within_budget"],
+    })
+
+
+def _planner_result(store: ResultStore, kind: str, tool: str, scenario_id: str, params: dict, res: dict,
+                    length_budget: Optional[int]) -> dict:
+    return store.put(kind, {
+        "tool": tool,
+        "scenario_id": scenario_id,
+        "params": params,
+        "found": res["found"],
+        "path": _cells(res["path"]),
+        "length": int(res["length"]),
+        "cost": round(float(res["cost"]), 4),
+        "nodes_expanded": int(res["nodes_expanded"]),
+        "within_budget": None if length_budget is None or not res["found"] else int(res["length"]) <= int(length_budget),
+    })
+
+
+def _resolved_seed(rec, seed: Optional[int]) -> int:
+    """Sampling planners are reproducible: the default seed is the scenario's own seed."""
+    return int(rec.scenario.get("seed", 0)) if seed is None else int(seed)
+
+
+def plan_floyd_warshall(scenario_id: str, lam: float = 0.0, length_budget: Optional[int] = None,
+                        store: ResultStore = STORE) -> dict:
+    rec, err = _record_or_error(scenario_id, store)
+    if err:
+        return err
+    try:
+        res = floyd_warshall(rec.grid, rec.scenario["start"], rec.scenario["goal"], float(lam), rec.clearance)
+    except ValueError as exc:
+        return _error("INVALID_ARGUMENT", str(exc))
+    params = {"lam": float(lam), "length_budget": None if length_budget is None else float(length_budget)}
+    return _planner_result(store, "fw", "plan_floyd_warshall", scenario_id, params, res, length_budget)
+
+
+def plan_prm(scenario_id: str, n_samples: int = 120, seed: Optional[int] = None, length_budget: Optional[int] = None,
+             store: ResultStore = STORE) -> dict:
+    rec, err = _record_or_error(scenario_id, store)
+    if err:
+        return err
+    if not 20 <= int(n_samples) <= 1000:
+        return _error("INVALID_ARGUMENT", "n_samples must be between 20 and 1000")
+    used = _resolved_seed(rec, seed)
+    res = prm(rec.grid, rec.scenario["start"], rec.scenario["goal"], n_samples=int(n_samples), seed=used)
+    params = {"n_samples": float(n_samples), "seed": float(used),
+              "length_budget": None if length_budget is None else float(length_budget)}
+    return _planner_result(store, "prm", "plan_prm", scenario_id, params, res, length_budget)
+
+
+def plan_rrt(scenario_id: str, max_iter: int = 3000, seed: Optional[int] = None, length_budget: Optional[int] = None,
+             store: ResultStore = STORE) -> dict:
+    rec, err = _record_or_error(scenario_id, store)
+    if err:
+        return err
+    if not 100 <= int(max_iter) <= 20000:
+        return _error("INVALID_ARGUMENT", "max_iter must be between 100 and 20000")
+    used = _resolved_seed(rec, seed)
+    res = rrt(rec.grid, rec.scenario["start"], rec.scenario["goal"], max_iter=int(max_iter), seed=used)
+    params = {"max_iter": float(max_iter), "seed": float(used),
+              "length_budget": None if length_budget is None else float(length_budget)}
+    return _planner_result(store, "rrt", "plan_rrt", scenario_id, params, res, length_budget)
+
+
+def recommend_planner(scenario_id: str, length_budget: Optional[int] = None, store: ResultStore = STORE) -> dict:
+    """Ask the trained selector which planner (and parameters) it expects to score best on this map.
+
+    Advice, not evidence: it returns NO path. Call the recommended tool to get a path, then verify it.
+    Declines (in_distribution=false, falls back to plan_dijkstra with a budget) for maps unlike the
+    training data (20x20, 5% obstacles), because the model is measurably worse there.
+    """
+    from backend import learned
+    from backend.scenario import parse_scenario_id
+
+    rec, err = _record_or_error(scenario_id, store)
+    if err:
+        return err
+    budget = int(length_budget) if length_budget is not None else math.ceil(rec.optimal_length * LENGTH_BUDGET_RATIO)
+    try:
+        _, rows, cols, density = parse_scenario_id(scenario_id)
+    except ValueError:
+        rows, cols, density = rec.grid.shape[0], rec.grid.shape[1], None
+    in_dist = (rows, cols) == (20, 20) and density is not None and abs(density - 0.05) < 1e-9
+    if not in_dist:
+        arm = "dijkstra_budget"
+        idx = learned.ARM_NAMES.index(arm)
+        return store.put("recommend", {
+            "tool": "recommend_planner", "scenario_id": scenario_id, "in_distribution": False,
+            "recommended_tool": learned.ARMS[idx][1], "recommended_params": learned.arm_params(idx, budget, 0),
+            "arm": arm, "predicted_utility": {},
+            "note": "Map is outside the model's training distribution (20x20, 5% obstacles); using the exact budget-constrained planner instead of a prediction.",
+        })
+    try:
+        out = learned.recommend(rec.scenario, rec.grid, rec.clearance, rec.optimal_length, budget)
+    except (FileNotFoundError, OSError, ValueError) as exc:
+        return _error("INTERNAL", f"planner model unavailable ({exc}); run python -m scripts.train_planner_model")
+    return store.put("recommend", {
+        "tool": "recommend_planner", "scenario_id": scenario_id, "in_distribution": True,
+        "recommended_tool": out["tool"], "recommended_params": out["params"], "arm": out["arm"],
+        "predicted_utility": out["predicted_utility"],
+        "note": "Prediction from a model trained on generated maps; verify the resulting path before relying on it.",
     })
 
 

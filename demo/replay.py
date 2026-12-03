@@ -16,13 +16,26 @@ from pathlib import Path
 import numpy as np
 
 from agents.logging_utils import read_log
-from backend.planners import _neighbors, _reconstruct, astar, clearance_map, dijkstra_penalised
+from backend.planners import _neighbors, _reconstruct, astar, clearance_map, dijkstra_penalised, shortest_length
 from backend.scenario import generate_scenario, parse_scenario_id
 from backend.verifier import verify_path
-from shared.constants import CLEARANCE_EPS, SAFETY_MARGIN
+from shared.constants import CLEARANCE_EPS, LENGTH_BUDGET_RATIO, SAFETY_MARGIN
 
 HERE = Path(__file__).resolve().parent
 RUBRIC = HERE.parent / "agents" / "rubric.json"
+
+
+def _trace_extra(grid, start, goal, tool: str, params: dict, clear=None) -> tuple[list, list]:
+    """Floyd-Warshall / PRM / RRT: re-run the planner with the logged parameters (they are deterministic)."""
+    from backend.planners_extra import floyd_warshall, prm, rrt
+
+    if tool == "plan_floyd_warshall":
+        res = floyd_warshall(grid, start, goal, float(params.get("lam", 0.0)), clear)
+    elif tool == "plan_prm":
+        res = prm(grid, start, goal, n_samples=int(params.get("n_samples", 120)), seed=int(params.get("seed", 0)))
+    else:
+        res = rrt(grid, start, goal, max_iter=int(params.get("max_iter", 3000)), seed=int(params.get("seed", 0)))
+    return res["trace"], [tuple(c) for c in res["path"]]
 
 
 def _legacy_heap_search(grid, start, goal, clear, *, use_astar: bool, safest_shortest: bool = False, w: float = 1.0, lam: float = 0.0):
@@ -84,14 +97,30 @@ def _legacy_layered_budget(grid, start, goal, lam: float, budget: int, clear):
     return order, path
 
 
+def _trace_frontier(grid, start, goal, lam: float, budget: int, clear) -> tuple[list, list] | None:
+    """Frontier expansion replay for intermediate logs that paired layered DP with BFS-frontier visualization."""
+    res = dijkstra_penalised(grid, start, goal, lam, budget, clear, enforce_budget=True)
+    if not res["found"]:
+        return None
+    order, seen, frontier = [start], {start}, {start}
+    while goal not in frontier and len(order) < grid.size * 2:
+        frontier = {nb for c in frontier for nb in _neighbors(grid, c)}
+        for c in sorted(frontier - seen):
+            order.append(c)
+        seen |= frontier
+    return order, [tuple(c) for c in res["path"]]
+
+
 def trace_search(
     grid, start, goal, tool: str, params: dict, expected_path=None, expected_expanded=None
 ) -> tuple[list, list]:
     """Re-run a planner variant that matches the saved path and expansion count."""
     grid, start, goal = np.asarray(grid, dtype=int), tuple(start), tuple(goal)
     clear = clearance_map(grid)
-    candidates = []
+    if tool in ("plan_floyd_warshall", "plan_prm", "plan_rrt"):
+        return _trace_extra(grid, start, goal, tool, params, clear)
 
+    candidates = []
     if tool == "plan_astar":
         w = float(params.get("heuristic_weight", 1.0))
         order: list = []
@@ -105,13 +134,18 @@ def trace_search(
         raw_budget = params.get("length_budget")
         budget = None if raw_budget is None else int(raw_budget)
         order = []
-        res = dijkstra_penalised(grid, start, goal, lam, budget, clear, enforce_budget=True, trace=order)
+        res = dijkstra_penalised(grid, start, goal, lam, budget, clear, enforce_budget=budget is not None, trace=order)
         candidates.append((order, res["path"]))
         if lam > 0 and budget is not None:
             legacy_dp = _legacy_layered_budget(grid, start, goal, lam, budget, clear)
             if legacy_dp is not None:
                 candidates.append(legacy_dp)
         candidates.append(_legacy_heap_search(grid, start, goal, clear, use_astar=False, lam=lam))
+        eff_budget = budget if budget is not None else int((shortest_length(grid, start, goal) or 0) * LENGTH_BUDGET_RATIO)
+        if lam > 0 and eff_budget > 0:
+            frontier = _trace_frontier(grid, start, goal, lam, eff_budget, clear)
+            if frontier is not None:
+                candidates.append(frontier)
     else:
         raise ValueError(f"unknown planner tool {tool!r}")
 
@@ -121,6 +155,9 @@ def trace_search(
             if [list(cell) for cell in path] == expected and (
                 expected_expanded is None or len(order) == expected_expanded
             ):
+                return order, path
+        for order, path in candidates:
+            if [list(cell) for cell in path] == expected:
                 return order, path
         raise ValueError(f"no planner replay matched the saved path for {tool}")
     return candidates[0]

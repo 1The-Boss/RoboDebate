@@ -52,6 +52,7 @@ class Config:
     cache_dir: str = ".llm_cache"
     tool_backend: str = "mcp"
     log_dir: str = "logs"
+    logging_enabled: bool = True
 
     def redacted(self) -> dict:
         """Safe to log: everything except the API key."""
@@ -80,6 +81,17 @@ def load_config(env: Optional[Mapping[str, str]] = None, dotenv: bool = True) ->
         except ValueError as exc:
             raise ValueError(f"{name}={raw!r} is not a valid {cast.__name__}") from exc
 
+    def get_bool(name: str, default: bool) -> bool:
+        raw = env.get(name)
+        if raw is None or raw == "":
+            return default
+        value = raw.strip().lower()
+        if value in ("1", "true", "yes", "on"):
+            return True
+        if value in ("0", "false", "no", "off"):
+            return False
+        raise ValueError(f"{name}={raw!r} is not a valid boolean")
+
     cfg = Config(
         base_url=get("LLM_BASE_URL", d.base_url),
         api_key=get("LLM_API_KEY", d.api_key),
@@ -95,6 +107,7 @@ def load_config(env: Optional[Mapping[str, str]] = None, dotenv: bool = True) ->
         cache_dir=get("LLM_CACHE_DIR", d.cache_dir),
         tool_backend=get("TOOL_BACKEND", d.tool_backend),
         log_dir=get("LOG_DIR", d.log_dir),
+        logging_enabled=get_bool("LOG_ENABLED", d.logging_enabled),
     )
     if cfg.json_mode not in JSON_MODES:
         raise ValueError(f"LLM_JSON_MODE must be one of {JSON_MODES}, got {cfg.json_mode!r}")
