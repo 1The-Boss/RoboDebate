@@ -31,6 +31,7 @@ pytest
 python scripts\smoke_mcp.py
 python scripts\smoke_llm.py
 python scripts\run_baseline.py --seed 21 --tools inprocess --condition robodebate
+npx @modelcontextprotocol/inspector python -u -m backend.mcp_server
 python -m evaluation.run_eval --n 5 --tools inprocess
 python -m evaluation.aggregate evaluation\results\eval.csv --readme README.md
 python -m evaluation.run_eval --n 20 --tools inprocess
